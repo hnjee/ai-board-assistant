@@ -32,7 +32,9 @@
 
 ## 2. 개발을 위해 정한 것
 
-### 2-1. 선택한 기술
+> 이 장에는 **Day 2에서 내린 결정과 그 이유**를 적습니다. 기술 스택, 환경 변수, 폴더 구조, 실행 방법의 **현재 전체 상태는 README**에서 관리하고, 여기서는 README에 반영할 것만 2-6에 정리합니다.
+
+### 2-1. 선택한 기술과 이유
 
 | 구분 | 선택 | 이유 |
 |---|---|---|
@@ -43,19 +45,7 @@
 | 검색 (Day 3) | Python으로 코사인 유사도 직접 계산 | 벡터 DB 없이 RAG 원리가 코드에 그대로 보임. 30개 규모에서는 충분히 빠름 |
 | Chunk 방식 | 글 하나 = 문서 하나, 길면 글자 수 기준 분할 | 단순하고, 짧은 글은 chunk 1개로 맥락이 온전히 유지됨 |
 
-### 2-2. 환경 변수 (`.env`에 추가)
-
-```
-OPENAI_API_KEY=sk-...
-OPENAI_CHAT_MODEL=<모델 페이지에서 고른 소형 모델>
-OPENAI_EMBED_MODEL=text-embedding-3-small
-```
-
-- `.env`는 이미 `.gitignore`에 있습니다. **키는 절대 커밋하지 않습니다.**
-- OpenAI 대시보드에서 **사용 한도(budget)**를 낮게 걸어 둡니다.
-- 예상 비용: 게시글 30개 전체 embedding은 수만 토큰 수준이라 1센트도 들지 않습니다.
-
-### 2-3. 구조 원칙
+### 2-2. 구조 원칙
 
 ```
 [build_index.py]  색인 스크립트 (seed.py처럼 실행 시 전체를 다시 만듦)
@@ -74,7 +64,7 @@ OPENAI_EMBED_MODEL=text-embedding-3-small
 - **`rag.py`는 API를 호출하지 않습니다.** chunk 분할은 비용 없이 몇 번이고 돌려 보며 확인할 수 있습니다.
 - `db.py`에 chunks 관련 함수를 추가합니다. Day 3 검색과 Day 4 MCP tool에서 재사용합니다.
 
-### 2-4. RAG 문서 형식 (게시글 → 텍스트)
+### 2-3. RAG 문서 형식 (게시글 → 텍스트)
 
 가이드 요구대로 **제목, 태그, 본문, 댓글**을 하나의 텍스트로 합칩니다.
 
@@ -92,7 +82,7 @@ OPENAI_EMBED_MODEL=text-embedding-3-small
 - 댓글이 없으면 `댓글:` 부분은 생략합니다.
 - 댓글을 넣는 이유: "논쟁이 있는 글", "결론이 난 질문"처럼 **답이 댓글에 있는 경우**에도 검색되게 하려는 것입니다.
 
-### 2-5. Chunk 분할 규칙
+### 2-4. Chunk 분할 규칙
 
 | 항목 | 값 | 이유 |
 |---|---|---|
@@ -104,7 +94,7 @@ OPENAI_EMBED_MODEL=text-embedding-3-small
 - 머리말을 뺀 나머지(본문 + 댓글)를 500자씩, 400자 간격으로 자릅니다.
 - 500자 이하인 글은 자르지 않고 chunk 1개입니다.
 
-### 2-6. 데이터 구조: `chunks` 컬렉션
+### 2-5. 데이터 구조: `chunks` 컬렉션
 
 ```json
 {
@@ -126,17 +116,16 @@ OPENAI_EMBED_MODEL=text-embedding-3-small
 - `build_index.py`는 `delete_many({})` 후 다시 넣습니다. 여러 번 실행해도 결과가 같습니다.
 - `seed.py`를 다시 실행하면 게시글 `_id`가 바뀌므로 **`build_index.py`도 다시 실행해야 합니다.**
 
-### 2-7. 폴더 구조 (Day 2에서 추가/변경되는 것)
+### 2-6. README에 반영할 것
 
-```
-ai-board/
-├── .env                 # + OPENAI_API_KEY, OPENAI_CHAT_MODEL, OPENAI_EMBED_MODEL
-├── requirements.txt     # + openai
-├── db.py                # + chunks 컬렉션, 전체 게시글 조회, chunk 저장 함수
-├── llm.py               # 새 파일: chat(), embed()
-├── rag.py               # 새 파일: post_to_text(), split_text(), make_chunks()
-└── build_index.py       # 새 파일: posts → chunks + embedding 저장
-```
+Step 7에서 아래 항목을 README에 한 번에 반영합니다.
+
+- [ ] 사용 기술: + OpenAI API (`openai` SDK 직접 호출), embedding `text-embedding-3-small`
+- [ ] 환경 변수: + `OPENAI_API_KEY`, `OPENAI_CHAT_MODEL`, `OPENAI_EMBED_MODEL`
+- [ ] 폴더 구조: + `llm.py`(chat, embed), `rag.py`(문서 변환, chunk 분할), `build_index.py`(색인), `db.py`에 chunks 함수 추가
+- [ ] 실행 방법: `seed.py` 다음에 `build_index.py` 실행 (seed를 다시 넣으면 색인도 다시)
+- [ ] 데이터 구조: `chunks` 컬렉션
+- [ ] RAG 구현 방식 (초안): 문서 형식, chunk 규칙, embedding 저장 방식
 
 ---
 
@@ -146,8 +135,13 @@ ai-board/
 
 - [ ] OpenAI 플랫폼에서 API 키 발급, 결제 수단 등록, 사용 한도 설정
 - [ ] 모델 페이지에서 저렴한 소형 채팅 모델을 하나 골라 이름 확인
-- [ ] `.env`에 세 변수 추가
+- [ ] `.env`에 세 변수 추가 (`OPENAI_API_KEY`, `OPENAI_CHAT_MODEL`, `OPENAI_EMBED_MODEL=text-embedding-3-small`)
 - [ ] `requirements.txt`에 `openai` 추가 후 설치
+
+**주의**
+- `.env`는 이미 `.gitignore`에 있습니다. **키는 절대 커밋하지 않고**, 채팅이나 코드에도 붙여 넣지 않습니다.
+- 사용 한도를 낮게 걸어 두면 실수로 반복 호출해도 비용이 커지지 않습니다.
+- 예상 비용: 게시글 30개 전체 embedding은 수만 토큰 수준이라 1센트도 들지 않습니다.
 
 **확인**: `pip list`에 `openai`가 보이고, `git status`에 `.env`가 나타나지 않습니다.
 
@@ -168,7 +162,7 @@ ai-board/
 
 ### Step 4. 게시글 → RAG 문서 (`rag.py`의 `post_to_text`)
 
-- [ ] 2-4 형식대로 제목, 태그, 본문, 댓글을 하나의 텍스트로 만들기
+- [ ] 2-3 형식대로 제목, 태그, 본문, 댓글을 하나의 텍스트로 만들기
 
 **확인**: 댓글이 있는 글과 없는 글을 하나씩 출력해 형식이 맞는지 봅니다.
 
@@ -196,7 +190,7 @@ ai-board/
 
 - [ ] 1-1의 Day 2 범위 항목을 모두 체크
 - [ ] `seed.py` → `build_index.py` 순서로 다시 실행해도 정상인지 확인
-- [ ] README 갱신: 사용 기술(OpenAI), 환경 변수, 실행 방법(`build_index.py`), 데이터 구조(`chunks`), "RAG 구현 방식" 초안
+- [ ] 2-6 목록대로 README 갱신
 - [ ] 오늘 막혔던 점과 배운 점 메모
 
 ---
