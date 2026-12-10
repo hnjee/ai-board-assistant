@@ -58,3 +58,47 @@ body {
   background: #eef2f7;
   font-size: 12px;
 }
+
+.post-body {
+  margin: 20px 0;
+  white-space: pre-wrap;   /* 본문의 줄바꿈(\n)을 그대로 표시 */
+}
+
+.ai-box {
+  margin: 12px 0;
+}
+
+.comment-list {
+  list-style: none;
+  padding: 0;
+}
+
+.comment {
+  padding: 8px 0;
+  border-bottom: 1px solid #eee;
+}
+
+.comment-body {
+  white-space: pre-wrap;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.form input,
+.form textarea {
+  padding: 6px 8px;
+  font: inherit;
+}
+
+.form .button {
+  align-self: flex-start;
+}
+
+.error {
+  color: #c0392b;
+}

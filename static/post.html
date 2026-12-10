@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <title>게시글 - AI 게시판</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a href="/">← 목록으로</a>
+  <p id="message"></p>
+
+  <article id="post" hidden>
+    <h1 id="post-title"></h1>
+    <div id="post-meta" class="post-meta"></div>
+    <div id="post-tags" class="tags"></div>
+
+    <div class="ai-box">
+      <button id="summary-button" class="button" type="button">AI 요약</button>
+      <p id="summary-result" class="post-meta"></p>
+    </div>
+
+    <div id="post-body" class="post-body"></div>
+
+    <section>
+      <h2>댓글 <span id="comment-count"></span></h2>
+      <ul id="comment-list" class="comment-list"></ul>
+
+      <form id="comment-form" class="form">
+        <input id="comment-author" placeholder="작성자" required>
+        <textarea id="comment-body" rows="3" placeholder="댓글을 입력하세요" required></textarea>
+        <button id="comment-submit" class="button" type="submit">댓글 작성</button>
+        <p id="comment-error" class="error"></p>
+      </form>
+    </section>
+  </article>
+
+  <script src="js/api.js"></script>
+  <script src="js/post.js"></script>
+</body>
+</html>
