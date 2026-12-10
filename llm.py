@@ -24,3 +24,14 @@ def chat(prompt, system=None):
 
     response = client.responses.create(**params)
     return response.output_text              # 응답에서 텍스트만 꺼냄
+
+
+def embed(texts):
+    """문자열 리스트 → embedding 리스트 (입력 순서와 같음). 각 embedding은 숫자 1536개"""
+    if isinstance(texts, str):          # 문자열 하나만 들어와도 처리
+        texts = [texts]
+
+    response = client.embeddings.create(model=EMBED_MODEL, input=texts)
+
+    items = sorted(response.data, key=lambda item: item.index)   # 입력 순서대로 정렬
+    return [item.embedding for item in items]
