@@ -102,3 +102,8 @@ body {
 .error {
   color: #c0392b;
 }
+
+.form-actions {
+  display: flex;
+  gap: 8px;
+}
