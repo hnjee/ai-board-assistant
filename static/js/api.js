@@ -21,3 +21,8 @@ function apiPost(path, body) {
     body: JSON.stringify(body),
   });
 }
+
+// "2026-12-10T14:03:21" → "2026-12-10 14:03"
+function formatDate(iso) {
+  return iso ? iso.slice(0, 16).replace("T", " ") : "";
+}

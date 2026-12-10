@@ -1,0 +1,60 @@
+body {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 24px 16px;
+  font-family: -apple-system, "Apple SD Gothic Neo", sans-serif;
+  line-height: 1.6;
+  color: #222;
+}
+
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.button {
+  display: inline-block;
+  padding: 6px 14px;
+  border: 1px solid #333;
+  border-radius: 6px;
+  background: #fff;
+  color: #222;
+  text-decoration: none;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.post-list {
+  list-style: none;
+  padding: 0;
+}
+
+.post-item {
+  padding: 12px 0;
+  border-bottom: 1px solid #ddd;
+}
+
+.post-title {
+  font-weight: 600;
+  color: #222;
+  text-decoration: none;
+}
+
+.post-title:hover {
+  text-decoration: underline;
+}
+
+.post-meta {
+  font-size: 13px;
+  color: #777;
+}
+
+.tag {
+  display: inline-block;
+  margin: 4px 4px 0 0;
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: #eef2f7;
+  font-size: 12px;
+}
