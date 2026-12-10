@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <title>글쓰기 - AI 게시판</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a href="/">← 목록으로</a>
+  <h1>글쓰기</h1>
+
+  <form id="post-form" class="form">
+    <input id="title" placeholder="제목" required>
+    <input id="author" placeholder="작성자" required>
+    <textarea id="body" rows="10" placeholder="본문" required></textarea>
+    <input id="tags" placeholder="태그 (쉼표로 구분, 예: 운영체제, 스레드)">
+
+    <div class="form-actions">
+      <button id="check-button" class="button" type="button">AI로 점검</button>
+      <button id="submit-button" class="button" type="submit">저장</button>
+    </div>
+    <p id="check-result" class="post-meta"></p>
+    <p id="form-error" class="error"></p>
+  </form>
+
+  <script src="js/api.js"></script>
+  <script src="js/write.js"></script>
+</body>
+</html>
