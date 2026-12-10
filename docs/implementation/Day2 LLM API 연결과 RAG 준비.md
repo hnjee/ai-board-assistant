@@ -39,7 +39,7 @@
 | 구분 | 선택 | 이유 |
 |---|---|---|
 | LLM API | **OpenAI** (`openai` Python SDK, 직접 호출) | 가이드 권장, 키 하나로 채팅과 embedding을 모두 사용. 프레임워크 없이 RAG 각 단계를 직접 구현 |
-| 채팅 모델 | `.env`의 `OPENAI_CHAT_MODEL` | 모델 이름이 자주 바뀌므로 코드에 고정하지 않음. 저렴한 소형 모델 사용 |
+| 채팅 모델 | **`gpt-6-luna`** (입력 $0.10 / 출력 $0.50, 100만 토큰당) | 현재 가장 저렴한 소형 모델이고, Day 2~5 용도(요약, 태그 추천, 짧은 답변)에는 충분함. `gpt-4o-mini`, `gpt-5-mini` 등은 deprecated라 제외. 모델 이름은 자주 바뀌므로 코드에 고정하지 않고 `.env`의 `OPENAI_CHAT_MODEL`에 적음 (Agent 품질이 아쉬우면 `gpt-6.1-terra`로 바꿔 비교) |
 | Embedding 모델 | `text-embedding-3-small` (1536차원) | 가장 저렴한 OpenAI embedding 모델, 한국어 지원 |
 | 저장 | **MongoDB `chunks` 컬렉션** | Day 1 계획 그대로. chunk 원문과 embedding 배열을 한 문서에 저장 |
 | 검색 (Day 3) | Python으로 코사인 유사도 직접 계산 | 벡터 DB 없이 RAG 원리가 코드에 그대로 보임. 30개 규모에서는 충분히 빠름 |
@@ -54,7 +54,7 @@
 [rag.py]   게시글 → RAG 문서 텍스트 → chunk 목록     ← API 호출 없음 (순수 함수)
      │
      ▼
-[llm.py]   chunk 텍스트 → embedding                  ← OpenAI 호출은 여기서만
+[llm.py]   chunk 텍스트 → embedding              ← OpenAI 호출은 여기서만
      │
      ▼
 [db.py]    chunks 컬렉션에 저장
@@ -131,67 +131,140 @@ Step 7에서 아래 항목을 README에 한 번에 반영합니다.
 
 ## 3. 구현 스텝
 
+각 스텝은 **구현 → 이 스텝이 끝나면 되는 것 → 확인** 순서입니다. Day 2는 화면이 없어서 함수가 잘 동작하는지 눈으로 보기 어렵기 때문에, 확인할 곳을 아래처럼 나눕니다.
+
+| 어디서 | 무엇을 확인 |
+|---|---|
+| **노트북** [`notebooks/day2_check.ipynb`](../../notebooks/day2_check.ipynb) | 새로 만든 **함수**의 입력과 출력 (Step 2~5). 스텝마다 섹션을 추가하고, 셀 하나에 확인 하나 |
+| **터미널** | 설치, **스크립트 실행** (Step 1, 6, 7) |
+| **mongosh** | DB에 실제로 **저장된 결과** (Step 6) |
+
 ### Step 1. OpenAI 준비
 
-- [ ] OpenAI 플랫폼에서 API 키 발급, 결제 수단 등록, 사용 한도 설정
-- [ ] 모델 페이지에서 저렴한 소형 채팅 모델을 하나 골라 이름 확인
-- [ ] `.env`에 세 변수 추가 (`OPENAI_API_KEY`, `OPENAI_CHAT_MODEL`, `OPENAI_EMBED_MODEL=text-embedding-3-small`)
-- [ ] `requirements.txt`에 `openai` 추가 후 설치
+**구현**
+- [x] OpenAI 플랫폼에서 API 키 발급, 결제 수단 등록, 사용 한도 설정
+- [x] 모델 페이지에서 저렴한 소형 채팅 모델을 하나 골라 이름 확인 → `gpt-6-luna`
+- [x] `.env`에 세 변수 추가 (`OPENAI_API_KEY`, `OPENAI_CHAT_MODEL=gpt-6-luna`, `OPENAI_EMBED_MODEL=text-embedding-3-small`)
+- [x] `requirements.txt`에 `openai` 추가 후 설치
 
 **주의**
 - `.env`는 이미 `.gitignore`에 있습니다. **키는 절대 커밋하지 않고**, 채팅이나 코드에도 붙여 넣지 않습니다.
-- 사용 한도를 낮게 걸어 두면 실수로 반복 호출해도 비용이 커지지 않습니다.
+- 사용 한도를 낮게 걸고 자동 충전을 꺼 두면, 실수로 반복 호출해도 비용이 커지지 않습니다.
 - 예상 비용: 게시글 30개 전체 embedding은 수만 토큰 수준이라 1센트도 들지 않습니다.
 
-**확인**: `pip list`에 `openai`가 보이고, `git status`에 `.env`가 나타나지 않습니다.
+**이 스텝이 끝나면**: OpenAI를 호출할 준비(키, 모델 이름, 패키지)가 갖춰집니다. 아직 호출은 하지 않습니다.
+
+**확인** (터미널)
+
+| 확인 | 기대 결과 |
+|---|---|
+| `pip show openai` | `Name: openai`와 버전이 나옴 |
+| `git status` | `.env`가 목록에 **없음** |
 
 ### Step 2. LLM 단순 호출 (`llm.py`의 `chat`)
 
-- [ ] `.env`를 읽어 OpenAI 클라이언트 만들기
-- [ ] `chat(prompt, system=None)` → 답변 문자열 반환
+**구현**
+- [x] `.env`를 읽어 OpenAI 클라이언트 만들기
+- [x] `chat(prompt, system=None)` → 답변 문자열 반환
 
-**확인**: 터미널에서 질문 하나를 보내 한국어 답변이 출력됩니다. 키를 일부러 틀리게 바꾸면 인증 오류가 나는 것도 확인합니다 (확인 후 원래대로).
+**이 스텝이 끝나면**: 파이썬에서 `chat("질문")` 한 줄로 LLM 답변을 문자열로 받을 수 있습니다. (RAG의 **생성** 재료)
+
+**확인** (노트북 Step 2 섹션)
+
+| 셀 | 확인 | 기대 결과 |
+|---|---|---|
+| 모델 이름 | `CHAT_MODEL` | `'gpt-6-luna'` |
+| 2-1 기본 호출 | `chat("RAG를 한 문장으로 설명해줘")` | `str` 타입의 한국어 답변 |
+| 2-2 지시 비교 | `system` 없이 / 있이 같은 질문 | `system`을 주면 말투와 길이가 지시대로 바뀜 |
+| 2-3 틀린 키 | 틀린 키로 만든 임시 클라이언트로 호출 | `AuthenticationError` (401) |
 
 ### Step 3. Embedding 호출 (`llm.py`의 `embed`)
 
-- [ ] `embed(texts)`: 문자열 리스트 → embedding 리스트 (한 번의 요청으로 여러 개)
+**구현**
+- [x] `embed(texts)`: 문자열 리스트 → embedding 리스트 (한 번의 요청으로 여러 개, 입력 순서 유지)
 
-**확인**:
-- 벡터 길이가 1536입니다.
-- "프로세스와 스레드 차이" / "스레드와 프로세스는 뭐가 달라요" / "오늘 점심 메뉴 추천"을 embedding해서, 앞의 두 문장끼리의 유사도가 세 번째 문장과의 유사도보다 높습니다 (Day 3 검색의 원리를 미리 확인).
+**이 스텝이 끝나면**: 문장을 숫자 1536개(의미 좌표)로 바꿀 수 있고, 두 문장이 얼마나 비슷한지 숫자로 비교할 수 있습니다. (RAG의 **검색** 재료)
+
+**확인** (노트북 Step 3 섹션)
+
+| 셀 | 확인 | 기대 결과 |
+|---|---|---|
+| 3-1 | 문장 3개를 `embed` | 결과 리스트 길이 3 |
+| 3-2 | `a[:5]`, `len(a)` | 소수 5개, `1536` |
+| 3-3 | `dot([1,2,3], [4,5,6])` | `32` (내적 함수가 맞게 계산됨) |
+| 3-4 | 벡터 크기 `dot(a, a) ** 0.5` | 약 `1.0` → 내적 = 코사인 유사도 |
+| 3-5 | 세 문장끼리 유사도 | **같은 뜻(a-b)이 가장 높음** (실행 결과: 0.49 / 0.11 / 0.15) |
 
 ### Step 4. 게시글 → RAG 문서 (`rag.py`의 `post_to_text`)
 
-- [ ] 2-3 형식대로 제목, 태그, 본문, 댓글을 하나의 텍스트로 만들기
+**구현**
+- [ ] `post_header(post)`: 머리말 (제목, 태그)
+- [ ] `post_content(post)`: 내용 (본문, 댓글)
+- [ ] `post_to_text(post)`: 머리말 + 내용 = 2-3 형식의 RAG 문서 텍스트
 
-**확인**: 댓글이 있는 글과 없는 글을 하나씩 출력해 형식이 맞는지 봅니다.
+**이 스텝이 끝나면**: DB의 게시글 하나를 embedding할 수 있는 **텍스트 한 덩어리**로 바꿀 수 있습니다. API 호출은 없습니다.
+
+**확인** (노트북 Step 4 섹션)
+
+| 확인 | 기대 결과 |
+|---|---|
+| 댓글이 **있는** 글을 `post_to_text` → `print` | `제목:` / `태그:` / 본문 / `댓글:` 목록 순서로 출력 |
+| 댓글이 **없는** 글을 `post_to_text` → `print` | `댓글:` 부분이 없음 |
+| 태그가 여러 개인 글 | `태그: 운영체제, 프로세스, 스레드`처럼 쉼표로 이어짐 |
+| `post_header`, `post_content`를 따로 출력 | 머리말은 두 줄, 내용은 본문으로 시작 (Step 5에서 내용만 자름) |
+| 전체 글의 내용 길이 | 500자 넘는 글이 몇 개인지 확인 (Step 5에서 여러 chunk가 될 글) |
 
 ### Step 5. Chunk 분할 (`rag.py`의 `split_text`, `make_chunks`)
 
+**구현**
 - [ ] `split_text(text, size, overlap)`: 글자 수 기준 분할
 - [ ] `make_chunks(post)`: 머리말 + 분할된 조각 → chunk 문서 목록 (embedding 제외)
 
-**확인** (API 호출 없음):
-- 짧은 Q&A 글은 chunk 1개, 긴 회고 글은 여러 개입니다.
-- 앞 chunk의 마지막 100자와 다음 chunk의 첫 100자(머리말 제외)가 같습니다.
-- 30개 전체의 chunk 수를 출력해 봅니다 (30보다 큼).
+**이 스텝이 끝나면**: 게시글 하나를 DB에 넣을 chunk 문서 목록(`post_id`, `post_title`, `chunk_index`, `text`)으로 바꿀 수 있습니다. 아직 embedding과 저장은 하지 않습니다. API 호출은 없습니다.
+
+**확인** (노트북 Step 5 섹션)
+
+| 확인 | 기대 결과 |
+|---|---|
+| `split_text("가" * 1000, 500, 100)` 같은 가짜 문자열 | 조각 3개, 길이 500 / 500 / 200 (400자 간격) |
+| 짧은 Q&A 글의 `make_chunks` | chunk **1개** |
+| 긴 회고 글의 `make_chunks` | chunk **여러 개**, 모든 chunk가 `제목:`으로 시작 |
+| 이웃한 두 chunk 비교 | 앞 chunk 끝 100자 = 다음 chunk 본문 첫 100자 (overlap) |
+| 게시글 30개 전체 chunk 수 | **30보다 큼** (이 숫자를 Step 6에서 다시 비교) |
 
 ### Step 6. 색인 저장 (`db.py` 추가, `build_index.py`)
 
+**구현**
 - [ ] `db.py`: `chunks` 컬렉션, 전체 게시글 조회(본문, 댓글 포함), chunk 전체 교체 함수
 - [ ] `build_index.py`: 게시글 전체 → `make_chunks` → `embed` 한 번 → `chunks` 저장 → 글 수와 chunk 수 출력
 
-**확인**:
-- `mongosh`에서 `db.chunks.countDocuments()`가 Step 5에서 센 수와 같습니다.
-- `db.chunks.findOne()`에 `post_id`, `post_title`, `text`, `embedding`이 있고, embedding 길이가 1536입니다.
-- `build_index.py`를 다시 실행해도 chunk 수가 그대로입니다.
+**이 스텝이 끝나면**: 명령 한 줄(`python build_index.py`)로 게시글 전체가 embedding과 함께 `chunks` 컬렉션에 저장됩니다. Day 3에서 바로 검색할 수 있는 상태입니다.
+
+**확인**
+
+| 어디서 | 확인 | 기대 결과 |
+|---|---|---|
+| 터미널 | `python build_index.py` | `게시글 30개 → chunk N개 저장` 같은 출력 (N = Step 5에서 센 수) |
+| mongosh | `db.chunks.countDocuments()` | N |
+| mongosh | `db.chunks.findOne({}, {embedding: 0})` | `post_id`, `post_title`, `chunk_index`, `text`, `indexed_at`이 있음 |
+| 노트북 | 저장된 chunk 하나의 `len(embedding)` | `1536` |
+| 터미널 | `python build_index.py` **한 번 더** | chunk 수가 그대로 N (중복 저장 안 됨) |
 
 ### Step 7. 마무리 점검
 
+**구현**
 - [ ] 1-1의 Day 2 범위 항목을 모두 체크
-- [ ] `seed.py` → `build_index.py` 순서로 다시 실행해도 정상인지 확인
 - [ ] 2-6 목록대로 README 갱신
 - [ ] 오늘 막혔던 점과 배운 점 메모
+
+**이 스텝이 끝나면**: 처음부터 다시 실행해도 같은 상태가 만들어지고, README에 Day 2 내용이 반영됩니다.
+
+**확인** (터미널 + mongosh)
+
+| 확인 | 기대 결과 |
+|---|---|
+| `python seed.py` → `python build_index.py` 순서로 다시 실행 | 둘 다 오류 없이 끝나고 chunk 수가 N |
+| mongosh에서 chunk 하나의 `post_id`로 posts 조회 | 실제 게시글이 나옴 (seed 후 id가 바뀌어도 색인이 새 id를 가리킴) |
 
 ---
 
