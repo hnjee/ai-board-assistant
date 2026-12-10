@@ -2,7 +2,7 @@ from flask import Flask, jsonify, request
 
 import db
 
-app = Flask(__name__)
+app = Flask(__name__, static_folder="static", static_url_path="")
 app.json.ensure_ascii = False   # 한글을 \uXXXX가 아니라 그대로 출력
 
 
@@ -16,6 +16,11 @@ def read_text(data, field):
     if not isinstance(value, str) or not value.strip():
         return None
     return value.strip()
+
+
+@app.get("/")
+def index():
+    return app.send_static_file("index.html")
 
 
 @app.get("/api/posts")
