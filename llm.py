@@ -7,7 +7,7 @@ from openai import OpenAI
 load_dotenv()
 
 CHAT_MODEL = os.getenv("OPENAI_CHAT_MODEL")
-EMBED_MODEL = os.getenv("OPENAI_EMBED_MODEL", "text-embedding-3-small")
+EMBED_MODEL = os.getenv("OPENAI_EMBED_MODEL", "text-embedding-3-large")
 
 if not CHAT_MODEL:
     raise RuntimeError("OPENAI_CHAT_MODEL is not set in .env")
@@ -27,7 +27,7 @@ def chat(prompt, system=None):
 
 
 def embed(texts):
-    """문자열 리스트 → embedding 리스트 (입력 순서와 같음). 각 embedding은 숫자 1536개"""
+    """문자열 리스트 → embedding 리스트 (입력 순서와 같음). 각 embedding은 숫자 3072개 (large 기준)"""
     if isinstance(texts, str):          # 문자열 하나만 들어와도 처리
         texts = [texts]
 
