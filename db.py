@@ -15,6 +15,7 @@ DB_NAME = os.getenv("DB_NAME", "ai_board")
 client = MongoClient(MONGO_URI)
 db = client[DB_NAME]
 posts = db["posts"]
+chunks = db["chunks"]
 
 
 def to_json(doc):
@@ -83,3 +84,16 @@ def add_comment(post_id, author, body):
     if result.matched_count == 0:            # 조건에 맞는 글이 없었음
         return None
     return comment
+
+
+def get_all_posts():
+    """색인용: 모든 게시글 원본 (본문, 댓글, _id 그대로)"""
+    return list(posts.find())
+
+
+def replace_chunks(chunk_docs):
+    """chunks 컬렉션을 비우고 새로 넣음. 저장된 개수를 돌려줌"""
+    chunks.delete_many({})
+    if chunk_docs:                       # 빈 리스트로 insert_many를 부르면 오류
+        chunks.insert_many(chunk_docs)
+    return chunks.count_documents({})

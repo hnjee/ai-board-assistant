@@ -6,7 +6,7 @@
 | Day | 목표 | 상태 |
 |---|---|---|
 | Day 1 | 게시판 웹앱 기본 구현 (목록, 상세, 작성, 댓글) | 완료 |
-| Day 2 | LLM API 연결과 RAG 준비 | |
+| Day 2 | LLM API 연결과 RAG 준비 (색인: chunk + embedding 저장) | 완료 |
 | Day 3 | RAG 질의응답 구현 | |
 | Day 4 | MCP tool 구현 | |
 | Day 5 | Agent와 통합 시나리오 구현 | |
@@ -19,6 +19,9 @@
 | Backend | Flask |
 | Database | MongoDB (pymongo) |
 | 환경 변수 | python-dotenv |
+| LLM | OpenAI API (`openai` SDK 직접 호출), 채팅 `gpt-6-luna` |
+| Embedding | OpenAI `text-embedding-3-large` (3072차원) |
+| 벡터 검색 | 별도 벡터 DB 없이 MongoDB에 저장, Python으로 유사도 계산 |
 
 ## 실행 방법
 
@@ -36,14 +39,24 @@ pip install -r requirements.txt
 ```
 MONGO_URI=mongodb://localhost:27017
 DB_NAME=ai_board
+OPENAI_API_KEY=sk-...
+OPENAI_CHAT_MODEL=gpt-6-luna
+OPENAI_EMBED_MODEL=text-embedding-3-large
 ```
+
+- `OPENAI_API_KEY`는 OpenAI 플랫폼에서 발급합니다. `.env`는 `.gitignore`에 있어 커밋되지 않습니다.
+- 모델 이름은 코드가 아니라 `.env`에서 읽습니다. `.env` 값이 `llm.py`의 기본값보다 우선합니다.
 
 ### 3. 데이터 넣기와 서버 실행
 
 ```bash
 python seed.py                              # 게시글 30개로 초기화
+python build_index.py                       # RAG 색인 만들기 (chunk 39개 + embedding)
 flask --app app run --debug --port 5001
 ```
+
+- `seed.py`를 다시 실행하면 게시글 `_id`가 바뀌므로 **`build_index.py`도 다시 실행**해야 합니다.
+- 웹에서 새 글이나 댓글을 쓴 뒤 검색에 반영하려면 `build_index.py`를 다시 실행합니다.
 
 브라우저에서 http://localhost:5001/ 에 접속합니다.
 
@@ -53,9 +66,17 @@ flask --app app run --debug --port 5001
 
 ```
 ├── app.py            # Flask 앱: API 라우트, 입력 검증, 정적 파일 서빙
-├── db.py             # MongoDB 연결과 게시글 조회/저장 함수
+├── db.py             # MongoDB 연결, 게시글 조회/저장, chunks 저장 함수
+├── llm.py            # OpenAI 호출: chat(), embed()  ← OpenAI를 부르는 유일한 파일
+├── rag.py            # 게시글 → RAG 문서 텍스트 → chunk 분할 (API 호출 없음)
+├── build_index.py    # 색인: 게시글 → chunk → embedding → chunks 저장
 ├── seed.py           # seed_data.json을 읽어 posts를 초기화
 ├── seed_data.json    # seed 게시글 30개
+├── notebooks/
+│   └── day2_check.ipynb   # Day 2 Step별 함수 확인과 실험 (small vs large 등)
+├── docs/
+│   ├── implementation/    # Day별 구현 문서 (결정과 이유, Step, 확인)
+│   └── study/             # Day별 개념 정리 (팀 스터디용)
 └── static/
     ├── index.html    # 목록
     ├── post.html     # 상세 (post.html?id=...)
@@ -70,6 +91,7 @@ flask --app app run --debug --port 5001
 
 - Flask는 JSON API만 담당하고, 화면은 정적 HTML에서 JS가 `fetch`로 API를 호출해 채웁니다.
 - 조회와 저장 함수를 `db.py`에 모아 두어, 이후 MCP tool에서 Flask 없이 같은 함수를 재사용할 수 있게 했습니다.
+- OpenAI 호출은 `llm.py`에만 둡니다. 모델이나 회사를 바꿀 때 이 파일만 고치면 됩니다.
 
 ## 웹 화면
 
@@ -117,7 +139,16 @@ curl -X POST http://localhost:5001/api/posts/<id>/comments \
 
 ## 데이터 구조
 
-`ai_board` DB의 `posts` 컬렉션 하나를 씁니다. 댓글과 태그는 게시글 문서 안에 넣었습니다.
+`ai_board` DB에 컬렉션 두 개를 씁니다.
+
+| 컬렉션 | 내용 | 만드는 곳 |
+|---|---|---|
+| `posts` | 게시글 원본 (글 1개 = 문서 1개) | `seed.py`, 글쓰기 API |
+| `chunks` | RAG 색인 (chunk 1개 = 문서 1개) | `build_index.py` |
+
+### `posts`
+
+댓글과 태그는 게시글 문서 안에 넣었습니다.
 
 ```json
 {
@@ -153,6 +184,84 @@ curl -X POST http://localhost:5001/api/posts/<id>/comments \
 - 날짜를 JSON에 고정하지 않고 `days_ago`(며칠 전)로 적어 두었습니다. `seed.py`가 실행 시점 기준으로 날짜를 계산하므로, 언제 실행해도 절반(15개)은 최근 일주일 안의 글입니다 (Agent 주간 리포트용).
 - `seed.py`는 기존 데이터를 지우고 다시 넣기 때문에 여러 번 실행해도 결과가 같습니다.
 
+### `chunks`
+
+```json
+{
+  "_id": "ObjectId",
+  "post_id": "6757a1b2c3d4e5f6a7b8c9d0",
+  "post_title": "[회고] PintOS 프로젝트 1 Threads를 마치며",
+  "chunk_index": 1,
+  "text": "제목: ...\n태그: ...\n\n(내용 400~900자 부분)",
+  "embedding": [-0.0101, 0.0045, "... 3072개"],
+  "indexed_at": "2026-12-11T11:02:42"
+}
+```
+
+- `post_id`는 `posts`의 `_id`를 문자열로 저장한 값입니다 (답변 출처 표시용).
+- `build_index.py`는 chunks를 지우고 다시 넣기 때문에 여러 번 실행해도 결과가 같습니다.
+
+## RAG 구현 방식
+
+게시판 데이터를 검색해 LLM 답변의 근거로 쓰는 방식입니다. Day 2에서는 검색에 쓸 **색인**까지 만들었습니다.
+
+```
+[색인: 미리 한 번]  build_index.py                              ← Day 2
+posts → RAG 문서 텍스트 → chunk 분할 → embedding → chunks 저장
+
+[질문할 때마다]     /api/rag/ask                                 ← Day 3 예정
+질문 → embedding → chunk들과 유사도 비교 → top-k → LLM에 근거로 전달 → 출처 있는 답변
+```
+
+### 1. RAG 문서 형식
+
+게시글의 제목, 태그, 본문, 댓글을 텍스트 하나로 합칩니다. 댓글을 넣어 답이 댓글에 있는 글도 검색되게 했습니다.
+
+```
+제목: 프로세스와 스레드는 정확히 뭐가 다른가요?
+태그: 운영체제, 프로세스, 스레드
+
+(본문)
+
+댓글:
+- student02: (댓글 내용)
+```
+
+### 2. chunk 분할
+
+| 항목 | 값 | 이유 |
+|---|---|---|
+| 기준 | 글자 수 | 한국어에서 토큰 수를 세는 것보다 단순함 |
+| 크기 | 500자 | 일반 글(최대 421자)은 자르지 않고, 긴 회고 글(1,170~1,353자)만 나뉨 |
+| overlap | 100자 | 경계에서 잘린 문장의 맥락이 한쪽에는 남도록 |
+| 머리말 | 모든 chunk 앞에 제목, 태그 | 긴 글의 일부만 검색돼도 어느 글인지 알 수 있도록 |
+
+결과: 게시글 30개 → chunk **39개** (일반 글 26개 + 회고 글 4개가 4·3·3·3개)
+
+### 3. embedding
+
+- `text-embedding-3-large`로 chunk 39개를 **요청 한 번**에 embedding합니다.
+- 처음에는 `text-embedding-3-small`을 썼지만, 실험해 보니 한국어 ↔ 영어 같은 뜻의 문장을 구분하지 못해 바꿨습니다.
+
+| 문장 쌍 | small | large |
+|---|---|---|
+| "스레드가 뭐예요?" ↔ "What is a thread?" | 0.128 | **0.729** |
+| "스레드가 뭐예요?" ↔ "오늘 날씨 좋네요" (관련 없음) | 0.142 | 0.151 |
+
+게시판 글에 "context switch", "RAG" 같은 영어 용어가 섞여 있어 large가 맞다고 판단했습니다. 30개 색인 비용은 여전히 1센트 미만입니다.
+
+### 4. 유사도 계산
+
+- OpenAI embedding은 크기가 1로 정규화되어 있어서 **내적이 곧 코사인 유사도**입니다.
+- 별도 벡터 DB 없이 Python으로 질문과 모든 chunk의 내적을 계산합니다. chunk 39개 규모에서는 충분히 빠르고, RAG 원리가 코드에 그대로 드러납니다.
+- 색인만으로 검색해 본 결과 ("스레드끼리 공유하는 메모리 영역은 어디인가요?"):
+
+```
+0.5055  프로세스와 스레드는 정확히 뭐가 다른가요?
+0.4834  스레드 전환이 프로세스 전환보다 빠른 이유 정리
+0.4775  문맥 교환(context switch) 비용은 정확히 어디서 생기나요?
+```
+
 ## 테스트
 
 ### Day 1: API 상태 코드
@@ -170,24 +279,3 @@ curl -X POST http://localhost:5001/api/posts/<id>/comments \
 | `POST /api/posts/abc/comments` | 400 | 400 |
 | `POST /api/posts/000000000000000000000000/comments` | 404 | 404 |
 
-## 구현하며 배운 점
-
-> 초안입니다. 본인 말로 다듬어 주세요.
-
-- **`fetch`는 400, 404에서 예외를 던지지 않는다.** 네트워크 오류일 때만 예외가 나기 때문에 `res.ok`를 직접 확인해야 한다. 그래서 `api.js`에서 오류 응답이면 서버의 `error` 메시지로 예외를 던지도록 감쌌고, 화면 코드는 `try/catch` 하나로 오류를 표시할 수 있게 됐다.
-- **사용자 입력은 `innerHTML`이 아니라 `textContent`로 넣어야 한다.** 제목에 `<img onerror=...>`를 넣어 보니 `textContent`로는 글자 그대로 보였다. 누구나 글을 쓰는 게시판이라 XSS를 막는 기본이다.
-- **`<form>` 안의 `<button>`은 기본이 `submit`이다.** "AI로 점검" 버튼에 `type="button"`을 달지 않으면 점검을 누를 때 글이 저장된다.
-- **MongoDB의 `ObjectId`는 JSON으로 바로 바뀌지 않는다.** 응답 전에 `_id`를 문자열 `id`로 바꾸는 `to_json` 함수를 만들었다.
-- **`MongoClient`는 만들 때가 아니라 첫 쿼리를 보낼 때 접속한다.** MongoDB는 `brew services`로 백그라운드 서비스로 돌고 있어서, 터미널에서 켜지 않아도 연결됐다.
-- **"형식이 틀린 id"(400)와 "없는 글"(404)을 구분했다.** `db.py`가 각각 `ValueError`와 `None`으로 알려 주고 `app.py`가 상태 코드로 바꾼다. 데이터 처리와 HTTP 처리를 나누니 Day 4 MCP tool에서도 같은 함수를 쓸 수 있다.
-- **`.gitignore`는 브랜치마다 따로 있다.** `main`에 `.gitignore`가 없어서 브랜치를 바꿀 때 `.env`가 변경사항으로 잡혔고, GitHub Desktop이 그걸 stash에 넣어 `.env`가 사라진 것처럼 보였다.
-- **브라우저는 JS 파일을 캐시한다.** 파일을 만들기 전에 열어 둔 탭에서는 `apiGet is not defined`가 났고, 강력 새로고침(`Cmd + Shift + R`)으로 해결됐다.
-
-## 한계점과 개선 아이디어
-
-- 회원가입, 로그인이 없어서 작성자를 아무 문자열로나 입력할 수 있습니다.
-- 글 수정, 삭제, 페이지네이션, 검색 화면이 없습니다.
-- 목록 API가 전체 게시글을 한 번에 보냅니다. 글이 많아지면 페이지네이션이 필요합니다.
-- 댓글을 게시글 문서 안에 넣었기 때문에, 댓글이 아주 많아지면 MongoDB 문서 크기 제한(16MB)에 가까워질 수 있습니다. 그때는 `comments` 컬렉션으로 분리해야 합니다.
-- 제목, 본문 길이 제한이 없습니다.
-- 날짜에 시간대 정보가 없습니다 (서버의 로컬 시각 기준).

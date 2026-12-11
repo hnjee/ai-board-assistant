@@ -43,7 +43,9 @@
 
 ## 2. 개발을 위해 정한 것
 
-### 2-1. 기술 스택
+> 이 장에는 **Day 1에서 내린 결정과 그 이유**를 적습니다. 기술 스택, 환경 변수, 폴더 구조, 실행 방법의 **현재 전체 상태는 README**에서 관리하고, 여기서는 README에 반영할 것만 2-6에 정리합니다.
+
+### 2-1. 선택한 기술과 이유
 
 | 구분 | 선택 | 이유 |
 |---|---|---|
@@ -58,6 +60,7 @@
 - **Flask는 JSON API 서버 역할만** 합니다. HTML을 만들어 주지 않습니다 (`render_template` 사용 안 함).
 - **화면은 정적 HTML 파일**이고, JS가 `fetch`로 API를 호출해 데이터를 채웁니다.
 - 페이지는 **HTML 파일 여러 개**로 나눕니다. 라우터나 SPA는 쓰지 않습니다.
+- **`db.py`와 `app.py`를 나눕니다.** 게시글을 조회하고 저장하는 함수를 `db.py`에 모아 두면, Day 4에서 MCP tool(`search_posts`, `get_post`)을 만들 때 Flask 없이 **같은 함수를 그대로 재사용**할 수 있습니다. `app.py`는 입력 검증과 HTTP 상태 코드만 담당합니다.
 
 ```
 [브라우저]  index.html / post.html / write.html
@@ -156,32 +159,7 @@
 
 > 이 오류 규칙은 Day 4의 **MCP tool 입력값 검증과 오류 응답**에서 그대로 재사용합니다.
 
-### 2-5. 폴더 구조 (Day 1 기준)
-
-```
-ai-board/
-├── .env                 # MONGO_URI, DB_NAME
-├── .gitignore           # .env, venv/, __pycache__/
-├── requirements.txt     # flask, pymongo, python-dotenv
-├── app.py               # Flask 앱, API 라우트
-├── db.py                # MongoDB 연결, 게시글 조회/저장 함수
-├── seed.py              # seed data 30개 이상 넣기
-├── seed_data.json       # seed 게시글 내용
-└── static/
-    ├── index.html       # 목록
-    ├── post.html        # 상세 (post.html?id=...)
-    ├── write.html       # 작성
-    ├── style.css
-    └── js/
-        ├── api.js       # fetch 공통 함수
-        ├── list.js
-        ├── post.js
-        └── write.js
-```
-
-**`db.py`와 `app.py`를 나누는 이유**: 게시글을 조회하고 저장하는 함수를 `db.py`에 모아 두면, Day 4에서 MCP tool(`search_posts`, `get_post`)을 만들 때 Flask 없이 **같은 함수를 그대로 재사용**할 수 있습니다.
-
-### 2-6. seed data 계획
+### 2-5. seed data 계획
 
 나중 단계의 시연을 위해 **일부러 심어 둘 데이터**가 있습니다.
 
@@ -196,6 +174,16 @@ ai-board/
 - 작성일: 절반 정도는 **최근 일주일 안**으로 → Agent의 주간 리포트
 - 댓글: 글마다 0~4개 정도로 다양하게
 - 본문 내용은 AI로 생성해도 괜찮습니다 (학습 목표와 관계없는 부분).
+
+### 2-6. README에 반영할 것
+
+Day 1에서 README를 처음 만듭니다. Step 10에서 아래 항목으로 초안을 씁니다.
+
+- [x] 사용 기술: Flask, MongoDB(pymongo), python-dotenv, HTML/CSS/JS(fetch)
+- [x] 환경 변수: `MONGO_URI`, `DB_NAME`
+- [x] 폴더 구조: `app.py`, `db.py`, `seed.py`, `seed_data.json`, `static/`(HTML 3개, `style.css`, `js/` 4개)
+- [x] 실행 방법: MongoDB 실행 → 가상환경과 패키지 설치 → `seed.py` → `flask run`
+- [x] 웹 화면, API 목록, 오류 응답 규칙, 데이터 구조(`posts`), seed 데이터 구성
 
 ---
 
@@ -222,7 +210,7 @@ ai-board/
 
 ### Step 3. seed data 넣기 (`seed_data.json`, `seed.py`)
 
-- [x] 2-6 계획에 맞춰 `seed_data.json`에 게시글 30개 이상 작성
+- [x] 2-5 계획에 맞춰 `seed_data.json`에 게시글 30개 이상 작성
 - [x] `seed.py`: 기존 데이터를 `delete_many({})`로 지운 뒤 다시 넣기 (여러 번 실행해도 결과가 같도록)
 - [x] 넣은 개수 출력
 
@@ -302,8 +290,8 @@ curl -X POST http://localhost:5000/api/posts/<실제_id>/comments \
 
 - [x] 1-1, 1-2의 Day 1 범위 항목을 모두 체크
 - [x] `seed.py`를 다시 실행하면 데이터가 초기 상태로 돌아오는지 확인
-- [x] README 초안에 "실행 방법", "API 목록", "데이터 구조"를 간단히 적어 두기
-- [x] 오늘 막혔던 점과 배운 점 한두 줄 메모 (README의 "배운 점" 재료)
+- [x] 2-6 목록대로 README 초안 쓰기
+- [x] 오늘 막혔던 점과 배운 점 한두 줄 메모 → 5장
 
 ---
 
@@ -313,3 +301,29 @@ curl -X POST http://localhost:5000/api/posts/<실제_id>/comments \
 - [x] API 4개가 curl로 정상 응답과 오류 응답(400, 404)을 모두 돌려준다
 - [x] DB에 게시글 30개 이상이 있고, 시연용 데이터(유사 글, 논쟁 댓글, 최근 날짜, 긴 본문)가 포함되어 있다
 - [x] AI 요약 버튼과 "AI로 점검" 버튼 자리가 있다
+
+---
+
+## 5. 배운 점과 한계점
+
+> 최종 README의 "구현하며 배운 점", "한계점과 개선 아이디어"에 골라 옮길 재료입니다.
+
+### 배운 점
+
+- **`fetch`는 400, 404에서 예외를 던지지 않는다.** 네트워크 오류일 때만 예외가 나기 때문에 `res.ok`를 직접 확인해야 한다. 그래서 `api.js`에서 오류 응답이면 서버의 `error` 메시지로 예외를 던지도록 감쌌고, 화면 코드는 `try/catch` 하나로 오류를 표시할 수 있게 됐다.
+- **사용자 입력은 `innerHTML`이 아니라 `textContent`로 넣어야 한다.** 제목에 `<img onerror=...>`를 넣어 보니 `textContent`로는 글자 그대로 보였다. 누구나 글을 쓰는 게시판이라 XSS를 막는 기본이다.
+- **`<form>` 안의 `<button>`은 기본이 `submit`이다.** "AI로 점검" 버튼에 `type="button"`을 달지 않으면 점검을 누를 때 글이 저장된다.
+- **MongoDB의 `ObjectId`는 JSON으로 바로 바뀌지 않는다.** 응답 전에 `_id`를 문자열 `id`로 바꾸는 `to_json` 함수를 만들었다.
+- **`MongoClient`는 만들 때가 아니라 첫 쿼리를 보낼 때 접속한다.** MongoDB는 `brew services`로 백그라운드 서비스로 돌고 있어서, 터미널에서 켜지 않아도 연결됐다.
+- **"형식이 틀린 id"(400)와 "없는 글"(404)을 구분했다.** `db.py`가 각각 `ValueError`와 `None`으로 알려 주고 `app.py`가 상태 코드로 바꾼다. 데이터 처리와 HTTP 처리를 나누니 Day 4 MCP tool에서도 같은 함수를 쓸 수 있다.
+- **`.gitignore`는 브랜치마다 따로 있다.** `main`에 `.gitignore`가 없어서 브랜치를 바꿀 때 `.env`가 변경사항으로 잡혔고, GitHub Desktop이 그걸 stash에 넣어 `.env`가 사라진 것처럼 보였다.
+- **브라우저는 JS 파일을 캐시한다.** 파일을 만들기 전에 열어 둔 탭에서는 `apiGet is not defined`가 났고, 강력 새로고침(`Cmd + Shift + R`)으로 해결됐다.
+
+### 한계점과 개선 아이디어
+
+- 회원가입, 로그인이 없어서 작성자를 아무 문자열로나 입력할 수 있습니다.
+- 글 수정, 삭제, 페이지네이션, 검색 화면이 없습니다.
+- 목록 API가 전체 게시글을 한 번에 보냅니다. 글이 많아지면 페이지네이션이 필요합니다.
+- 댓글을 게시글 문서 안에 넣었기 때문에, 댓글이 아주 많아지면 MongoDB 문서 크기 제한(16MB)에 가까워질 수 있습니다. 그때는 `comments` 컬렉션으로 분리해야 합니다.
+- 제목, 본문 길이 제한이 없습니다.
+- 날짜에 시간대 정보가 없습니다 (서버의 로컬 시각 기준).
