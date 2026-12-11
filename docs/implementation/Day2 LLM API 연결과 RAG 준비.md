@@ -40,7 +40,7 @@
 |---|---|---|
 | LLM API | **OpenAI** (`openai` Python SDK, 직접 호출) | 가이드 권장, 키 하나로 채팅과 embedding을 모두 사용. 프레임워크 없이 RAG 각 단계를 직접 구현 |
 | 채팅 모델 | **`gpt-6-luna`** (입력 $0.10 / 출력 $0.50, 100만 토큰당) | 현재 가장 저렴한 소형 모델이고, Day 2~5 용도(요약, 태그 추천, 짧은 답변)에는 충분함. `gpt-4o-mini`, `gpt-5-mini` 등은 deprecated라 제외. 모델 이름은 자주 바뀌므로 코드에 고정하지 않고 `.env`의 `OPENAI_CHAT_MODEL`에 적음 (Agent 품질이 아쉬우면 `gpt-6.1-terra`로 바꿔 비교) |
-| Embedding 모델 | `text-embedding-3-small` (1536차원) | 가장 저렴한 OpenAI embedding 모델, 한국어 지원 |
+| Embedding 모델 | **`text-embedding-3-large`** (3072차원, $0.13 / 100만 토큰) | 처음엔 `text-embedding-3-small`을 골랐으나 Step 3 실험에서 바꿈. "스레드가 뭐예요?" ↔ "What is a thread?" 유사도가 small **0.13**(관련 없는 문장 0.14보다 낮음) → large **0.73**. 게시판 글에 영어 용어가 섞여 있어 large가 맞음. 30개 색인 비용은 여전히 1센트 미만 |
 | 저장 | **MongoDB `chunks` 컬렉션** | Day 1 계획 그대로. chunk 원문과 embedding 배열을 한 문서에 저장 |
 | 검색 (Day 3) | Python으로 코사인 유사도 직접 계산 | 벡터 DB 없이 RAG 원리가 코드에 그대로 보임. 30개 규모에서는 충분히 빠름 |
 | Chunk 방식 | 글 하나 = 문서 하나, 길면 글자 수 기준 분할 | 단순하고, 짧은 글은 chunk 1개로 맥락이 온전히 유지됨 |
@@ -103,7 +103,7 @@
   "post_title": "프로세스와 스레드는 정확히 뭐가 다른가요?",
   "chunk_index": 0,
   "text": "제목: 프로세스와 스레드는...\n태그: ...\n\n(본문 일부)",
-  "embedding": [0.0123, -0.0456, "... 1536개"],
+  "embedding": [0.0123, -0.0456, "... 3072개"],
   "indexed_at": "2026-12-10T15:00:00"
 }
 ```
@@ -120,12 +120,12 @@
 
 Step 7에서 아래 항목을 README에 한 번에 반영합니다.
 
-- [ ] 사용 기술: + OpenAI API (`openai` SDK 직접 호출), embedding `text-embedding-3-small`
-- [ ] 환경 변수: + `OPENAI_API_KEY`, `OPENAI_CHAT_MODEL`, `OPENAI_EMBED_MODEL`
-- [ ] 폴더 구조: + `llm.py`(chat, embed), `rag.py`(문서 변환, chunk 분할), `build_index.py`(색인), `db.py`에 chunks 함수 추가
-- [ ] 실행 방법: `seed.py` 다음에 `build_index.py` 실행 (seed를 다시 넣으면 색인도 다시)
-- [ ] 데이터 구조: `chunks` 컬렉션
-- [ ] RAG 구현 방식 (초안): 문서 형식, chunk 규칙, embedding 저장 방식
+- [x] 사용 기술: + OpenAI API (`openai` SDK 직접 호출), embedding `text-embedding-3-large`
+- [x] 환경 변수: + `OPENAI_API_KEY`, `OPENAI_CHAT_MODEL`, `OPENAI_EMBED_MODEL`
+- [x] 폴더 구조: + `llm.py`(chat, embed), `rag.py`(문서 변환, chunk 분할), `build_index.py`(색인), `db.py`에 chunks 함수 추가
+- [x] 실행 방법: `seed.py` 다음에 `build_index.py` 실행 (seed를 다시 넣으면 색인도 다시)
+- [x] 데이터 구조: `chunks` 컬렉션
+- [x] RAG 구현 방식 (초안): 문서 형식, chunk 규칙, embedding 저장 방식
 
 ---
 
@@ -144,7 +144,7 @@ Step 7에서 아래 항목을 README에 한 번에 반영합니다.
 **구현**
 - [x] OpenAI 플랫폼에서 API 키 발급, 결제 수단 등록, 사용 한도 설정
 - [x] 모델 페이지에서 저렴한 소형 채팅 모델을 하나 골라 이름 확인 → `gpt-6-luna`
-- [x] `.env`에 세 변수 추가 (`OPENAI_API_KEY`, `OPENAI_CHAT_MODEL=gpt-6-luna`, `OPENAI_EMBED_MODEL=text-embedding-3-small`)
+- [x] `.env`에 세 변수 추가 (`OPENAI_API_KEY`, `OPENAI_CHAT_MODEL=gpt-6-luna`, `OPENAI_EMBED_MODEL=text-embedding-3-large`, Step 3 실험 후 small에서 변경)
 - [x] `requirements.txt`에 `openai` 추가 후 설치
 
 **주의**
@@ -183,24 +183,25 @@ Step 7에서 아래 항목을 README에 한 번에 반영합니다.
 **구현**
 - [x] `embed(texts)`: 문자열 리스트 → embedding 리스트 (한 번의 요청으로 여러 개, 입력 순서 유지)
 
-**이 스텝이 끝나면**: 문장을 숫자 1536개(의미 좌표)로 바꿀 수 있고, 두 문장이 얼마나 비슷한지 숫자로 비교할 수 있습니다. (RAG의 **검색** 재료)
+**이 스텝이 끝나면**: 문장을 숫자 3072개(의미 좌표)로 바꿀 수 있고, 두 문장이 얼마나 비슷한지 숫자로 비교할 수 있습니다. (RAG의 **검색** 재료)
 
 **확인** (노트북 Step 3 섹션)
 
 | 셀 | 확인 | 기대 결과 |
 |---|---|---|
 | 3-1 | 문장 3개를 `embed` | 결과 리스트 길이 3 |
-| 3-2 | `a[:5]`, `len(a)` | 소수 5개, `1536` |
+| 3-2 | `a[:5]`, `len(a)` | 소수 5개, `3072` |
 | 3-3 | `dot([1,2,3], [4,5,6])` | `32` (내적 함수가 맞게 계산됨) |
 | 3-4 | 벡터 크기 `dot(a, a) ** 0.5` | 약 `1.0` → 내적 = 코사인 유사도 |
-| 3-5 | 세 문장끼리 유사도 | **같은 뜻(a-b)이 가장 높음** (실행 결과: 0.49 / 0.11 / 0.15) |
+| 3-5 | 세 문장끼리 유사도 | **같은 뜻(a-b)이 가장 높음** (small로 실행한 결과: 0.49 / 0.11 / 0.15) |
+| 3-6, 3-7 | 한국어 ↔ 영어 등 직접 실험, small vs large 비교 | large에서 "What is a thread?" 쌍이 기준선보다 확실히 높음 (0.73 vs 0.15) → large로 변경 |
 
 ### Step 4. 게시글 → RAG 문서 (`rag.py`의 `post_to_text`)
 
 **구현**
-- [ ] `post_header(post)`: 머리말 (제목, 태그)
-- [ ] `post_content(post)`: 내용 (본문, 댓글)
-- [ ] `post_to_text(post)`: 머리말 + 내용 = 2-3 형식의 RAG 문서 텍스트
+- [x] `post_header(post)`: 머리말 (제목, 태그)
+- [x] `post_content(post)`: 내용 (본문, 댓글)
+- [x] `post_to_text(post)`: 머리말 + 내용 = 2-3 형식의 RAG 문서 텍스트
 
 **이 스텝이 끝나면**: DB의 게시글 하나를 embedding할 수 있는 **텍스트 한 덩어리**로 바꿀 수 있습니다. API 호출은 없습니다.
 
@@ -212,13 +213,13 @@ Step 7에서 아래 항목을 README에 한 번에 반영합니다.
 | 댓글이 **없는** 글을 `post_to_text` → `print` | `댓글:` 부분이 없음 |
 | 태그가 여러 개인 글 | `태그: 운영체제, 프로세스, 스레드`처럼 쉼표로 이어짐 |
 | `post_header`, `post_content`를 따로 출력 | 머리말은 두 줄, 내용은 본문으로 시작 (Step 5에서 내용만 자름) |
-| 전체 글의 내용 길이 | 500자 넘는 글이 몇 개인지 확인 (Step 5에서 여러 chunk가 될 글) |
+| 전체 글의 내용 길이 | 500자 넘는 글이 몇 개인지 확인 (Step 5에서 여러 chunk가 될 글) → **4개** (회고 글 1,170~1,353자, 나머지는 최대 421자) |
 
 ### Step 5. Chunk 분할 (`rag.py`의 `split_text`, `make_chunks`)
 
 **구현**
-- [ ] `split_text(text, size, overlap)`: 글자 수 기준 분할
-- [ ] `make_chunks(post)`: 머리말 + 분할된 조각 → chunk 문서 목록 (embedding 제외)
+- [x] `split_text(text, size, overlap)`: 글자 수 기준 분할
+- [x] `make_chunks(post)`: 머리말 + 분할된 조각 → chunk 문서 목록 (embedding 제외)
 
 **이 스텝이 끝나면**: 게시글 하나를 DB에 넣을 chunk 문서 목록(`post_id`, `post_title`, `chunk_index`, `text`)으로 바꿀 수 있습니다. 아직 embedding과 저장은 하지 않습니다. API 호출은 없습니다.
 
@@ -228,15 +229,15 @@ Step 7에서 아래 항목을 README에 한 번에 반영합니다.
 |---|---|
 | `split_text("가" * 1000, 500, 100)` 같은 가짜 문자열 | 조각 3개, 길이 500 / 500 / 200 (400자 간격) |
 | 짧은 Q&A 글의 `make_chunks` | chunk **1개** |
-| 긴 회고 글의 `make_chunks` | chunk **여러 개**, 모든 chunk가 `제목:`으로 시작 |
+| 긴 회고 글의 `make_chunks` | chunk **여러 개** (PintOS 회고 1,353자 → 4개), 모든 chunk가 `제목:`으로 시작 |
 | 이웃한 두 chunk 비교 | 앞 chunk 끝 100자 = 다음 chunk 본문 첫 100자 (overlap) |
-| 게시글 30개 전체 chunk 수 | **30보다 큼** (이 숫자를 Step 6에서 다시 비교) |
+| 게시글 30개 전체 chunk 수 | **39** 예상 (일반 26 + 회고 4·3·3·3). 이 숫자를 Step 6에서 다시 비교 → 실제 **39** |
 
-### Step 6. 색인 저장 (`db.py` 추가, `build_index.py`)
+### Step 6. 색인 만들기: chunk + embedding을 DB에 저장 (`db.py` 추가, `build_index.py`)
 
 **구현**
-- [ ] `db.py`: `chunks` 컬렉션, 전체 게시글 조회(본문, 댓글 포함), chunk 전체 교체 함수
-- [ ] `build_index.py`: 게시글 전체 → `make_chunks` → `embed` 한 번 → `chunks` 저장 → 글 수와 chunk 수 출력
+- [x] `db.py`: `chunks` 컬렉션, 전체 게시글 조회(본문, 댓글 포함), chunk 전체 교체 함수
+- [x] `build_index.py`: 게시글 전체 → `make_chunks` → `embed` 한 번 → `chunks` 저장 → 글 수와 chunk 수 출력
 
 **이 스텝이 끝나면**: 명령 한 줄(`python build_index.py`)로 게시글 전체가 embedding과 함께 `chunks` 컬렉션에 저장됩니다. Day 3에서 바로 검색할 수 있는 상태입니다.
 
@@ -247,15 +248,18 @@ Step 7에서 아래 항목을 README에 한 번에 반영합니다.
 | 터미널 | `python build_index.py` | `게시글 30개 → chunk N개 저장` 같은 출력 (N = Step 5에서 센 수) |
 | mongosh | `db.chunks.countDocuments()` | N |
 | mongosh | `db.chunks.findOne({}, {embedding: 0})` | `post_id`, `post_title`, `chunk_index`, `text`, `indexed_at`이 있음 |
-| 노트북 | 저장된 chunk 하나의 `len(embedding)` | `1536` |
+| 노트북 | 저장된 chunk 하나의 `len(embedding)` | `3072` |
+| 노트북 | chunk의 `post_id`로 posts 조회 (6-2) | 같은 제목 → `True` |
+| 노트북 | (Day 3 미리 보기) 질문으로 top-3 검색 (6-4) | 관련 게시글이 상위에 나옴 → 운영체제 글 3개 (0.51 / 0.48 / 0.48) |
+| 주의 | `.env`의 `OPENAI_EMBED_MODEL` | 처음 실행 때 `.env`가 small로 남아 있어 small로 색인됨 → `.env` 수정 후 재실행. **`llm.py` 기본값보다 `.env` 값이 우선** |
 | 터미널 | `python build_index.py` **한 번 더** | chunk 수가 그대로 N (중복 저장 안 됨) |
 
 ### Step 7. 마무리 점검
 
 **구현**
-- [ ] 1-1의 Day 2 범위 항목을 모두 체크
-- [ ] 2-6 목록대로 README 갱신
-- [ ] 오늘 막혔던 점과 배운 점 메모
+- [x] 1-1의 Day 2 범위 항목을 모두 체크
+- [x] 2-6 목록대로 README 갱신
+- [x] 오늘 막혔던 점과 배운 점 메모 → 5장
 
 **이 스텝이 끝나면**: 처음부터 다시 실행해도 같은 상태가 만들어지고, README에 Day 2 내용이 반영됩니다.
 
@@ -270,7 +274,33 @@ Step 7에서 아래 항목을 README에 한 번에 반영합니다.
 
 ## 4. Day 2 완료 기준
 
-- [ ] `llm.py`로 OpenAI 채팅 호출이 되고 답변이 출력된다
-- [ ] embedding을 만들 수 있고, 의미가 비슷한 문장끼리 유사도가 더 높게 나온다
-- [ ] 게시글 30개가 제목, 태그, 본문, 댓글을 포함한 RAG 문서로 변환되고, 긴 글은 여러 chunk로 나뉜다
-- [ ] `chunks` 컬렉션에 모든 chunk가 embedding과 함께 저장되어 있고, 색인 스크립트를 다시 실행해도 결과가 같다
+- [x] `llm.py`로 OpenAI 채팅 호출이 되고 답변이 출력된다
+- [x] embedding을 만들 수 있고, 의미가 비슷한 문장끼리 유사도가 더 높게 나온다
+- [x] 게시글 30개가 제목, 태그, 본문, 댓글을 포함한 RAG 문서로 변환되고, 긴 글은 여러 chunk로 나뉜다
+- [x] `chunks` 컬렉션에 모든 chunk가 embedding과 함께 저장되어 있고, 색인 스크립트를 다시 실행해도 결과가 같다
+
+---
+
+## 5. 배운 점과 한계점
+
+> 최종 README의 "구현하며 배운 점", "한계점과 개선 아이디어"에 골라 옮길 재료입니다.
+
+### 배운 점
+
+- **`.env` 값이 코드의 기본값보다 우선한다.** `llm.py`의 기본값만 large로 바꾸고 `.env`는 small로 둬서 small로 색인됐다. 노트북에서 embedding 길이가 3072인지 확인하는 항목 덕분에 알아챘다.
+- **모델 선택은 실험으로 정해야 한다.** small은 "스레드가 뭐예요?" ↔ "What is a thread?"를 관련 없는 문장(0.14)보다도 낮게(0.13) 봤고, large는 0.73으로 확실히 구분했다. 영어 용어가 섞인 게시판이라 large로 바꿨다.
+- **유사도는 절대값보다 순위가 중요하다.** 같은 뜻의 문장도 0.49였고, 검색 top-3의 점수 차이는 0.03 이내였다. "0.7 이상이면 관련 있음" 같은 기준을 감으로 정하면 안 된다.
+- **embedding은 완전한 문장끼리 비교할 때 강하다.** "context switching 오버헤드" 같은 짧은 구절은 large에서도 구분이 약했다.
+- **글자 수로 자르면 단어가 잘린다** (`sleep` → `eep할 수 없다는...`). overlap 100자 덕분에 앞 chunk에는 온전한 문장이 남는다.
+- **색인은 embedding을 먼저 하고 지우기를 나중에 한다.** API 호출이 실패해도 이전 색인이 남는다.
+- **확인용 코드는 터미널보다 노트북이 낫다.** 터미널에 여러 줄을 붙여 넣으면 무엇이 실행됐는지 보이지 않았다. 노트북에서는 셀 하나에 확인 하나씩, 결과가 코드 바로 아래에 남는다.
+
+### 한계점과 개선 아이디어
+
+- 새 글이나 댓글이 **자동으로 색인되지 않는다.** `build_index.py`를 다시 실행해야 한다. (Day 3에서 다시 판단)
+- 실행할 때마다 **전체를 다시 색인**한다. 글이 많아지면 바뀐 글만 색인하는 방식이 필요하다.
+- **글자 수 기준 분할**이라 단어와 문장 중간이 잘린다. 문장이나 문단 단위로 자르면 개선된다.
+- 긴 글의 마지막 chunk는 대부분 **겹친 내용**일 수 있다 (PintOS 회고 4번째 chunk: 새 내용 53자).
+- 짧은 키워드 질문에는 embedding 검색이 약하다. 키워드 검색을 함께 쓰는 **하이브리드 검색**을 고려할 수 있다.
+- 유사도를 Python으로 모든 chunk와 계산한다. chunk가 수천 개 이상이면 numpy나 벡터 DB가 필요하다.
+
